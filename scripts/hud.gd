@@ -80,7 +80,7 @@ func setup(p_main: Node) -> void:
 	main = p_main
 	player = p_main.player
 	add_to_group("hud")
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_styles()
@@ -164,7 +164,7 @@ func _mk_panel(rect: Rect2, style: StyleBoxFlat) -> Panel:
 
 func _build_top() -> void:
 	panel_top = _mk_panel(Rect2(0, 0, 0, 0), style_panel)
-	panel_top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel_top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	panel_top.position = Vector2(-150, 10)
 	panel_top.size = Vector2(300, 74)
 	lbl_score_ct = _mk_label("0", 34, Color(0.55, 0.78, 1.0))
@@ -208,7 +208,7 @@ func _build_top() -> void:
 
 func _build_killfeed() -> void:
 	kill_feed = VBoxContainer.new()
-	kill_feed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	kill_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	kill_feed.position = Vector2(-440, 14)
 	kill_feed.size = Vector2(420, 200)
 	kill_feed.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -346,7 +346,7 @@ func _add_radar_triangle(pos: Vector2, col: Color, rot: float, k: float = 1.0) -
 func _build_bottom() -> void:
 	panel_health = Panel.new()
 	panel_health.add_theme_stylebox_override("panel", style_panel)
-	panel_health.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	panel_health.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	panel_health.position = Vector2(14, -104)
 	panel_health.size = Vector2(430, 90)
 	panel_health.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -376,7 +376,7 @@ func _build_bottom() -> void:
 
 	var ammo_panel := Panel.new()
 	ammo_panel.add_theme_stylebox_override("panel", style_panel)
-	ammo_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ammo_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ammo_panel.position = Vector2(-240, -104)
 	ammo_panel.size = Vector2(226, 90)
 	ammo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -401,7 +401,7 @@ func _build_touch_ui() -> void:
 	# Джойстик движения
 	stick_base = Control.new()
 	stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stick_base.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	stick_base.position = Vector2(28, -330)
 	stick_base.size = Vector2(240, 240)
 	add_child(stick_base)
@@ -447,13 +447,13 @@ func _build_touch_ui() -> void:
 	# Эффекты
 	damage_rect = ColorRect.new()
 	damage_rect.color = Color(0.6, 0.0, 0.0, 0.0)
-	damage_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	damage_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	damage_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(damage_rect)
 	move_child(damage_rect, 0)
 	flash_rect = ColorRect.new()
 	flash_rect.color = Color(1, 1, 1, 0)
-	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(flash_rect)
 
@@ -462,13 +462,13 @@ func _build_touch_ui() -> void:
 
 	# Центральные сообщения
 	center_title = _mk_label("", 46, Color(0.95, 0.9, 0.75))
-	center_title.set_anchors_preset(Control.PRESET_CENTER)
+	center_title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	center_title.position = Vector2(-400, -160)
 	center_title.size = Vector2(800, 60)
 	center_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(center_title)
 	center_sub = _mk_label("", 24, Color(0.85, 0.8, 0.68))
-	center_sub.set_anchors_preset(Control.PRESET_CENTER)
+	center_sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	center_sub.position = Vector2(-400, -100)
 	center_sub.size = Vector2(800, 40)
 	center_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -476,14 +476,14 @@ func _build_touch_ui() -> void:
 
 	# Прогресс действия (плант/дефьюз)
 	action_label = _mk_label("", 20, Color(0.95, 0.9, 0.7))
-	action_label.set_anchors_preset(Control.PRESET_CENTER)
+	action_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	action_label.position = Vector2(-200, 140)
 	action_label.size = Vector2(400, 26)
 	action_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(action_label)
 	action_bar_bg = ColorRect.new()
 	action_bar_bg.color = Color(0, 0, 0, 0.55)
-	action_bar_bg.set_anchors_preset(Control.PRESET_CENTER)
+	action_bar_bg.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	action_bar_bg.position = Vector2(-150, 170)
 	action_bar_bg.size = Vector2(300, 14)
 	add_child(action_bar_bg)
@@ -509,7 +509,7 @@ func _add_action_button(key: String, text: String, anchor_pos: Vector2, size: Ve
 	if tint.a > 0.0:
 		st.bg_color = tint
 	b.add_theme_stylebox_override("panel", st)
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	b.position = anchor_pos
 	b.size = size
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -531,11 +531,11 @@ var _hitmarker_kill := false
 
 func _build_crosshair() -> void:
 	_crosshair = Control.new()
-	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_crosshair)
 	_hitmarker = Control.new()
-	_hitmarker.set_anchors_preset(Control.PRESET_CENTER)
+	_hitmarker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_hitmarker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hitmarker.visible = false
 	add_child(_hitmarker)
@@ -605,7 +605,7 @@ func _draw_hit_indicator(headshot: bool, kill: bool) -> void:
 func _build_buy_menu() -> void:
 	buy_panel = Panel.new()
 	buy_panel.add_theme_stylebox_override("panel", style_panel_dark)
-	buy_panel.set_anchors_preset(Control.PRESET_CENTER)
+	buy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	buy_panel.position = Vector2(-520, -300)
 	buy_panel.size = Vector2(1040, 600)
 	buy_panel.visible = false
@@ -720,7 +720,7 @@ func toggle_buy_menu() -> void:
 
 func _build_overlays() -> void:
 	_sniper_overlay = Control.new()
-	_sniper_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sniper_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sniper_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sniper_overlay.visible = false
 	add_child(_sniper_overlay)
@@ -779,7 +779,7 @@ func set_scope(level: int) -> void:
 func _build_pause_panel() -> void:
 	pause_panel = Panel.new()
 	pause_panel.add_theme_stylebox_override("panel", style_panel_dark)
-	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	pause_panel.position = Vector2(-260, -220)
 	pause_panel.size = Vector2(520, 440)
 	pause_panel.visible = false
@@ -838,7 +838,7 @@ func _toggle_pause() -> void:
 func _build_match_end() -> void:
 	match_end_panel = Panel.new()
 	match_end_panel.add_theme_stylebox_override("panel", style_panel_dark)
-	match_end_panel.set_anchors_preset(Control.PRESET_CENTER)
+	match_end_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	match_end_panel.position = Vector2(-360, -200)
 	match_end_panel.size = Vector2(720, 400)
 	match_end_panel.visible = false

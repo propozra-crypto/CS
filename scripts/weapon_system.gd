@@ -50,7 +50,14 @@ func _ready() -> void:
 func _build_view_model() -> void:
 	view_root = Node3D.new()
 	view_root.name = "ViewModel"
-	add_child(view_root)
+	# Оружие должно ехать вместе с камерой, иначе при повороте головы оно
+	# остаётся висеть в мире (и на мобильном часто оказывается за кадром).
+	# Камера существует только у локального игрока; ботам view-model не нужен.
+	if player and not player.is_bot and player.camera:
+		player.camera.add_child(view_root)
+		view_root.position = Vector3.ZERO
+	else:
+		add_child(view_root)
 	weapon_model = Node3D.new()
 	weapon_model.name = "Gun"
 	view_root.add_child(weapon_model)

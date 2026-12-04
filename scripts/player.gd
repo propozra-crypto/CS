@@ -107,7 +107,11 @@ func setup(p_name: String, p_team: String, p_is_bot: bool, idx: int = 0) -> void
 	floor_snap_length = 0.3
 	_collision_setup()
 	_build_body()
+	# Локальный игрок смотрит из глаз собственной модели: если её оставить
+	# видимой, камера оказывается ВНУТРИ головы и видно только изнутри.
+	# Ботам модель нужна — их видят другие.
 	if not is_bot:
+		model.visible = false
 		_setup_camera()
 	weapon_system = WeaponSystem.new()
 	weapon_system.name = "WeaponSystem"

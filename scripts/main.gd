@@ -1086,6 +1086,25 @@ func _start_autotest() -> void:
 	if nav_polys <= 0:
 		errs.append("navigation mesh has no polygons")
 	print("[AUTOTEST] ", get_state_string(), " nav_polys=", nav_polys)
+	# --- Мобильный интерфейс: джойстик обязан быть в пределах экрана.
+	# Без этого игрок не может сдвинуться с места (был баг: якоря без смещений
+	# уводили джойстик за верхнюю границу).
+	if hud:
+		var screen: Vector2 = hud.get_viewport_rect().size
+		var stick_rect: Rect2 = Rect2(hud.stick_base.global_position, hud.stick_base.size)
+		var stick_ok: bool = screen.x > 0.0 and stick_rect.position.y >= 0.0 \
+			and stick_rect.end.y <= screen.y and stick_rect.end.x <= screen.x
+		print("[AUTOTEST] hud screen=%s stick=%s внутри=%s" % [
+			str(screen), str(stick_rect.position), str(stick_ok)])
+		if not stick_ok:
+			errs.append("джойстик вне экрана: %s при экране %s" % [
+				str(stick_rect.position), str(screen)])
+		# --- Локальный игрок не должен видеть собственную модель изнутри.
+		if player.model.visible:
+			errs.append("модель локального игрока видна (камера внутри головы)")
+		var vm: Node3D = player.weapon_system.view_root
+		if vm and vm.get_parent() != player.camera:
+			errs.append("view-model не привязан к камере")
 	# Проверяем боевой цикл: стрельба, урон, смерть, стрельба ботов.
 	freeze_time_left = 0.01
 	await get_tree().create_timer(1.0).timeout

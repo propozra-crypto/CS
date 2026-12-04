@@ -1,5 +1,7 @@
 # CS: Dust Strike — мобильный FPS на Godot 4.3
 
+**Готовый APK:** [cs_mobile.apk](https://github.com/propozra-crypto/CS/raw/arena/9ae76dbb-cs/cs_mobile.apk) (46 МБ, Android 5.0+)
+
 Тактический шутер в духе Counter-Strike для Android: две команды 5×5,
 закладка/разминирование C4, экономика раунда, магазин, боты с навигацией
 по navmesh, радар, процедурные текстуры (без внешних ассетов).

@@ -574,9 +574,11 @@ func _current_spread(d: Dictionary) -> float:
 	return s
 
 
-func _do_trace(d: Dictionary, dir: Vector3, origin: Vector3) -> void:
+## Трассировка выстрела. `no_spread` используется автотестом: разброс
+## случайный, и без него проверка урона иногда ловила промах.
+func _do_trace(d: Dictionary, dir: Vector3, origin: Vector3, no_spread: bool = false) -> void:
 	var space := player.get_world_3d().direct_space_state
-	var spread := _current_spread(d)
+	var spread := 0.0 if no_spread else _current_spread(d)
 	var hit_dir := dir
 	if spread > 0.0:
 		var rnd := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spread

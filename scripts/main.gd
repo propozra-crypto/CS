@@ -1053,6 +1053,19 @@ func _alive_count() -> int:
 # Автотест (используется при сборке для проверки сцен)
 # ---------------------------------------------------------------------------
 
+## Точки-кандидаты для контрольного выстрела автотеста: по кругу вокруг
+## врага на высоте глаз. Нужны потому, что враг может оказаться за стеной.
+func _autotest_clear_origins(p: Player, victim: Player) -> Array:
+	var out: Array = []
+	var base := victim.global_position
+	for r in [2.2, 3.2]:
+		for i in 10:
+			var ang := TAU * float(i) / 10.0
+			out.append(base + Vector3(cos(ang) * r, 1.62, sin(ang) * r))
+	out.append(p.global_position + Vector3(0, 1.62, 0))
+	return out
+
+
 func _start_autotest() -> void:
 	await get_tree().create_timer(2.0).timeout
 	# Проверяем, что мир собрался и все системы живы.
@@ -1085,15 +1098,31 @@ func _start_autotest() -> void:
 		errs.append("no enemy found")
 	else:
 		victim.reset_for_round(victim.global_position, 0.0)
-		# выстрел в упор из пистолета по врагу
-		player.global_position = victim.global_position + Vector3(0, 0, 2.4)
-		player.pitch = 0.0
-		player.yaw = 0.0
-		var hit_dir := (victim.chest_position() - player.camera_global()).normalized()
-		player.weapon_system._do_trace(WeaponData.get_data("ak47"), hit_dir, player.camera_global())
-		if victim.health >= 100:
-			errs.append("shot did not damage enemy (hp=%d)" % victim.health)
-		print("[AUTOTEST] combat hp=%d alive=%s" % [victim.health, str(victim.alive)])
+		# Враг может стоять за стеной спавна, поэтому сначала ищем открытую
+		# линию видимости пробным лучом и только потом стреляем.
+		var hp_before := victim.health
+		var aim := victim.global_position + Vector3(0, 1.05, 0)
+		var from := player.camera_global()
+		var clear := false
+		for cand in _autotest_clear_origins(player, victim):
+			var probe := PhysicsRayQueryParameters3D.create(cand, aim)
+			probe.collision_mask = 1 | 4 | 8
+			probe.exclude = [player.get_rid()]
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(probe)
+			if not hit.is_empty() and hit.get("collider") == victim:
+				from = cand
+				clear = true
+				break
+		if not clear:
+			errs.append("no clear line of sight to enemy")
+		else:
+			var hit_dir := (aim - from).normalized()
+			player.weapon_system._do_trace(WeaponData.get_data("ak47"), hit_dir, from, true)
+			if victim.health >= hp_before:
+				errs.append("shot did not damage enemy (hp=%d, from=%s)" % [
+					victim.health, str(from)])
+		print("[AUTOTEST] combat clear=%s hp=%d -> %d alive=%s" % [
+			str(clear), hp_before, victim.health, str(victim.alive)])
 	await get_tree().create_timer(2.0).timeout
 	print("[AUTOTEST] after bots ", get_state_string())
 	if errs.is_empty():

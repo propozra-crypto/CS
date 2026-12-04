@@ -94,15 +94,24 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 10000 \
   `versionName`, `label` (литеральной строкой), `screenOrientation=0`
   (ландшафт). Строковый пул только дополняется, поэтому индексы всех
   существующих строк остаются валидными;
-* кладёт PCK в `assets/assets.sparsepck` — ровно тот путь, который
-  `ProjectSettings::_setup()` ищет на Android
-  (`_load_resource_pack("res://assets.sparsepck")`), без сжатия, чтобы
-  `AAssetManager` мог делать `seek` по смещениям;
+* **распаковывает PCK прямо в `assets/`** (`res://scripts/main.gdc` →
+  `assets/scripts/main.gdc`). В Godot 4.3 нет sparse-pck: движок читает
+  ресурсы из APK через `AAssetManager` (`FileAccessAndroid`), и путь
+  `res://<...>` отображается в `assets/<...>`. Это в точности то, что делает
+  `EditorExportPlatformAndroid::save_apk_file()`;
+* выбирает сжатие по тому же правилу, что и штатный экспортёр
+  (`_should_compress_asset`): `.scn`, `.ctex`, `.png`, `RSCC` и подобные
+  уже сжаты и кладутся без сжатия;
 * пишет `assets/_cl_` в бинарном формате `CommandLineFileParser`
   (`u32 argc`, затем `u32 len + UTF-8` на аргумент) с флагами
   `--xr-mode off --fullscreen`;
 * пересобирает zip с выравниванием STORED-записей по 4 байта
   (extra-поле id `0xD935`).
+
+> **Важно про версию движка.** Схема с `assets/assets.sparsepck` появилась
+> только в Godot 4.4+. В 4.3 её никто не читает, и игра падает с
+> `Error: Couldn't load project data at path "apk". Is the .pck file missing?`
+> Поэтому в APK для 4.3 ресурсы обязаны лежать в `assets/` распакованными.
 
 Подпись: `apksigner_shim.py` — Python-реализация минимально нужного
 подмножества `apksigner` (v1 + v2). Проверка:
@@ -125,11 +134,11 @@ godot --headless --path . -- --autotest
 построена (136 коллизий, 601 полигон navmesh), 10 игроков, попадание
 пулей наносит урон, боты двигаются и стреляют.
 
-Тот же тест проходит и из собранного PCK — именно так игра грузится на
-Android:
+Проверить именно то, что уедет в APK, можно так (раскладка 1:1 как на телефоне):
 
 ```bash
-godot --headless --main-pack build/game.pck -- --autotest
+python3 tools/apk_tool.py unpack build/cs_mobile.apk -o /tmp/apk_assets
+godot --headless --path /tmp/apk_assets -- --autotest
 ```
 
 ## Требования

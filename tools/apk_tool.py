@@ -10,15 +10,18 @@ CS: Dust Strike — сборка APK без Android SDK / Gradle / Java.
         --icon icon.svg
     python3 apksigner_shim.py sign cs_mobile.apk
 
-Что делает build:
+Что делает build (раскладка как у штатного экспортёра Godot 4.3):
   1. Берёт подписанный debug-шаблон Godot 4.3 (он уже содержит libgodot_android.so,
      dex-классы, ресурсы и AndroidManifest.xml).
   2. Удаляет META-INF (старая подпись) — APK будет подписан заново.
   3. Патчит бинарный манифест: package, versionCode, versionName, label,
-     screenOrientation (landscape), имена иконок.
-  4. Кладёт PCK как `assets/assets.sparsepck` — именно этот путь Godot ищет на
-     Android в ProjectSettings::_setup(). Файл хранится без сжатия (Godot открывает
-     его через AAssetManager и делает seek по смещениям).
+     screenOrientation (landscape).
+  4. Распаковывает PCK прямо в `assets/` — в Godot 4.3 нет sparse-pck: движок
+     читает ресурсы из APK через AAssetManager (FileAccessAndroid), путь
+     `res://<...>` -> `assets/<...>`. Именно так работает
+     EditorExportPlatformAndroid::save_apk_file().
+     `project.binary` и `.remap` обязаны лежать без сжатия: Godot открывает их
+     до инициализации AAsset-стримов.
   5. Кладёт `assets/_cl_` в бинарном формате CommandLineFileParser
      (u32 argc + [u32 len + utf8]*).
   6. Пересобирает zip с выравниванием STORED-записей по 4 байта.
@@ -39,8 +42,26 @@ from axml import Axml, TYPE_INT_DEC, TYPE_STRING  # noqa: E402
 
 ALIGN = 4
 ANDROID_NS = "android"
-PCK_ASSET_PATH = "assets/assets.sparsepck"
 CL_ASSET_PATH = "assets/_cl_"
+# Повторяет EditorExportPlatformAndroid::_should_compress_asset() из 4.3:
+# эти форматы уже сжаты, их нет смысла дефлейтить (и так их можно mmap'ить).
+STORED_EXT = (
+    ".jpg", ".jpeg", ".png", ".gif",
+    ".wav", ".mp2", ".mp3", ".ogg", ".aac",
+    ".mpg", ".mpeg", ".mid", ".midi", ".smf", ".jet",
+    ".rtttl", ".imy", ".xmf", ".mp4", ".m4a",
+    ".m4v", ".3gp", ".3gpp", ".3g2", ".3gpp2",
+    ".amr", ".awb", ".wma", ".wmv",
+    ".webp", ".cfb", ".scn", ".ctex",
+)
+
+
+def should_compress_asset(asset_path, data):
+    if asset_path.lower().endswith(STORED_EXT):
+        return False
+    if data[:4] == b"RSCC":      # уже сжатый ресурс Godot
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -247,10 +268,9 @@ def write_zip(f, entries):
 def build(args):
     if not os.path.exists(args.pck):
         raise SystemExit("нет PCK: %s" % args.pck)
-    with open(args.pck, "rb") as fh:
-        pck = fh.read()
-    if pck[:4] != b"GDPC":
-        raise SystemExit("PCK: неверная сигнатура %r (ожидалось GDPC)" % pck[:4])
+    pck_files = read_pck(args.pck)
+    if not pck_files:
+        raise SystemExit("PCK пуст: %s" % args.pck)
 
     src = zipfile.ZipFile(args.template, "r")
     names = src.namelist()
@@ -273,7 +293,7 @@ def build(args):
             continue
         if name.startswith("META-INF/"):        # старые подписи
             continue
-        if name == "assets/assets.sparsepck":   # от шаблона быть не должно
+        if name.startswith("assets/"):          # ресурсы проекта добавим из PCK
             continue
         data = src.read(name)
         if name == "AndroidManifest.xml":
@@ -293,8 +313,16 @@ def build(args):
     if not seen_cl:
         entries.append((CL_ASSET_PATH, build_cl_file(args.cl_args.split()), 0))
 
-    # 4. PCK
-    entries.append((PCK_ASSET_PATH, pck, 0))
+    # 4. Ресурсы проекта: res://X -> assets/X (как в 4.3).
+    #    project.binary и .remap читаются до инициализации AAsset-стримов,
+    #    поэтому их кладём без сжатия; остальное жмём.
+    added = 0
+    for res_path, data in pck_files:
+        asset = "assets/" + res_path[len("res://"):]
+        if any(dst == asset for dst, _d, _m in entries):
+            continue
+        entries.append((asset, data, 8 if should_compress_asset(asset, data) else 0))
+        added += 1
 
     # 5. запись
     out_path = args.out
@@ -306,11 +334,59 @@ def build(args):
     total = os.path.getsize(out_path)
     print("[build] %s" % out_path)
     print("[build] размер: %d байт (%.1f МБ)" % (total, total / 1048576))
-    print("[build] записей: %d, PCK: %d байт, label=%r, package=%s, v%d (%s)"
-          % (len(entries), len(pck), args.label, args.package,
+    print("[build] записей: %d (+%d из PCK), label=%r, package=%s, v%d (%s)"
+          % (len(entries), added, args.label, args.package,
              args.version_code, args.version_name))
     print("[build] _cl_ = %r" % parse_cl_file(build_cl_file(args.cl_args.split())))
     return out_path
+
+
+# --------------------------------------------------------------------------
+# Чтение PCK v2 (формат Godot 4.3: PACK_FORMAT_VERSION == 2)
+# --------------------------------------------------------------------------
+PACK_HEADER_MAGIC = 0x43504447   # "GDPC"
+PACK_REL_FILEBASE = 1 << 1
+
+
+def read_pck(path):
+    """Возвращает список (res_path, bytes) в порядке каталога."""
+    with open(path, "rb") as f:
+        d = f.read()
+
+    magic, version, ver_major, ver_minor, ver_patch, flags = struct.unpack_from("<IIIIII", d, 0)
+    if magic != PACK_HEADER_MAGIC:
+        raise SystemExit("PCK: неверная сигнатура %r (ожидалось GDPC)" % d[:4])
+    if version != 2:
+        raise SystemExit("PCK: версия %d, ожидалась 2 (формат Godot 4.3). "
+                         "Для 4.4+ нужен другой сборщик." % version)
+    if flags & 1:
+        raise SystemExit("PCK: зашифрованный каталог не поддерживается")
+
+    file_base = struct.unpack_from("<Q", d, 24)[0]   # смещение офсетов файлов
+    pos = 32 + 16 * 4                                 # 16 * u32 reserved
+    count = struct.unpack_from("<I", d, pos)[0]
+    pos += 4
+    if flags & PACK_REL_FILEBASE:
+        file_base += 0
+
+    out = []
+    for _ in range(count):
+        sl = struct.unpack_from("<I", d, pos)[0]
+        pos += 4
+        raw = d[pos:pos + sl]
+        pos += sl
+        res_path = raw.rstrip(b"\x00").decode("utf-8")
+        ofs, size = struct.unpack_from("<QQ", d, pos)
+        pos += 16
+        md5 = d[pos:pos + 16]
+        pos += 16
+        fflags = struct.unpack_from("<I", d, pos)[0]
+        pos += 4
+        if fflags & 1:
+            raise SystemExit("PCK: зашифрованный файл %s не поддерживается" % res_path)
+        start = file_base + ofs
+        out.append((res_path, d[start:start + size]))
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -342,16 +418,22 @@ def inspect(path):
         print("  " * depth + "<%s>" % tag)
         for a in attrs:
             print("  " * (depth + 1) + a)
-    pck_info = z.getinfo(PCK_ASSET_PATH)
-    print("\nPCK в APK: %s (%d байт, сжатие=%s, смещение=%d, %%4=%d)"
-          % (pck_info.filename, pck_info.file_size,
-             "STORED" if pck_info.compress_type == 0 else "DEFLATED",
-             pck_info.header_offset,
-             (pck_info.header_offset + 30 + len(pck_info.filename.encode())
-              + len(pck_info.extra or b"")) % ALIGN))  # см. локальный заголовок ниже
+    assets = [n for n in z.namelist() if n.startswith("assets/")]
+    print("\nРесурсов проекта в APK: %d" % len(assets))
+    for must in ("assets/project.binary", "assets/scenes/main.tscn.remap",
+                 "assets/scripts/main.gdc"):
+        if must in z.namelist():
+            i = z.getinfo(must)
+            print("  %-38s %7d  %s" % (must, i.file_size,
+                                       "STORED" if i.compress_type == 0 else "DEFL"))
+        else:
+            print("  %-38s ОТСУТСТВУЕТ" % must)
     cl = z.read(CL_ASSET_PATH)
     print("_cl_: %r" % parse_cl_file(cl))
-    print("\nСодержимое assets/: %s" % [n for n in z.namelist() if n.startswith("assets/")])
+    extra = [n for n in assets if not any(
+        n.startswith(p) for p in ("assets/project.binary", "assets/scenes/",
+                                  "assets/scripts/", "assets/.godot/"))]
+    print("  прочее: %s" % extra[:6])
 
     # Реальное выравнивание считаем по ЛОКАЛЬНОМУ заголовку: в central
     # directory extra повторять не обязательно, поэтому i.extra пуст.
@@ -365,6 +447,29 @@ def inspect(path):
         if method == 0 and (off + 30 + nlen + elen) % ALIGN:
             bad.append((i.filename, off + 30 + nlen + elen))
     print("Невыровненные STORED-записи: %s" % (bad or "нет"))
+
+
+def unpack(apk_path, out_dir):
+    """Повторяет то, что видит Godot на Android: assets/ -> корень проекта.
+
+    Именно эту раскладку читает FileAccessAndroid через AAssetManager.
+    """
+    z = zipfile.ZipFile(apk_path)
+    n = 0
+    for name in z.namelist():
+        if not name.startswith("assets/") or name == CL_ASSET_PATH:
+            continue
+        rel = name[len("assets/"):]
+        dst = os.path.join(out_dir, rel)
+        os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+        with open(dst, "wb") as f:
+            f.write(z.read(name))
+        n += 1
+    print("[unpack] %s -> %s (%d файлов)" % (apk_path, out_dir, n))
+    if not os.path.exists(os.path.join(out_dir, "project.binary")):
+        raise SystemExit("[unpack] в APK нет assets/project.binary — "
+                         "Godot его не найдёт и упадёт с 'Couldn't load project data'")
+    return n
 
 
 def main():
@@ -388,11 +493,17 @@ def main():
     pk = sub.add_parser("pcinfo", help="заголовок PCK")
     pk.add_argument("pck")
 
+    up = sub.add_parser("unpack", help="распаковать assets/ APK как проект")
+    up.add_argument("apk")
+    up.add_argument("-o", "--out", required=True)
+
     args = ap.parse_args()
     if args.cmd == "inspect":
         inspect(args.apk)
     elif args.cmd == "build":
         build(args)
+    elif args.cmd == "unpack":
+        unpack(args.apk, args.out)
     elif args.cmd == "pcinfo":
         for k, v in parse_pck_header(args.pck).items():
             print("%-20s %s" % (k, v))

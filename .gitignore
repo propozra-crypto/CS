@@ -1,0 +1,15 @@
+# Godot
+.godot/
+*.import.tmp
+.import/
+
+# Сборки
+build/
+*.pck
+*.aab
+*.tmp
+# cs_mobile.apk и source.zip — артефакты релиза, они коммитятся
+
+# Python
+__pycache__/
+*.pyc
